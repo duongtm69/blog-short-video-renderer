@@ -1,0 +1,74 @@
+name: Render Blog Short Video (PetCare84 & MaiMaiNho)
+
+on:
+  workflow_dispatch:
+    inputs:
+      brand:
+        description: "Target brand (petcare84 or maimainho)"
+        required: true
+        type: choice
+        options:
+          - petcare84
+          - maimainho
+      wp_post_id:
+        description: "Published WordPress post ID"
+        required: true
+        type: string
+      job_id:
+        description: "Unique job ID for tracking"
+        required: false
+        default: ""
+        type: string
+      target_channels:
+        description: "Comma-separated video channels"
+        required: false
+        default: "tiktok,youtube_shorts,instagram_reel,instagram_story,facebook_reel,facebook_story"
+        type: string
+
+concurrency:
+  group: render-blog-video-${{ inputs.brand }}-${{ inputs.wp_post_id }}
+  cancel-in-progress: false
+
+jobs:
+  render-short-video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout public renderer
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Ensure Remotion Headless Chrome
+        run: npx remotion browser ensure
+
+      - name: Install Python gTTS fallback & FFmpeg
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-pip
+          pip3 install --quiet --break-system-packages gTTS || pip3 install --quiet gTTS
+
+      - name: Render 9:16 Short Video, Upload R2 & Notify n8n
+        env:
+          BRAND: ${{ inputs.brand }}
+          WP_POST_ID: ${{ inputs.wp_post_id }}
+          JOB_ID: ${{ inputs.job_id || format('{0}-{1}-{2}', inputs.brand, inputs.wp_post_id, github.run_id) }}
+          TARGET_CHANNELS: ${{ inputs.target_channels }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_CLOUD_TTS_API_KEY: ${{ secrets.GOOGLE_CLOUD_TTS_API_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+          N8N_PETCARE84_VIDEO_WEBHOOK_URL: ${{ secrets.N8N_PETCARE84_VIDEO_WEBHOOK_URL }}
+          N8N_PETCARE84_VIDEO_WEBHOOK_SECRET: ${{ secrets.N8N_PETCARE84_VIDEO_WEBHOOK_SECRET }}
+          N8N_MAIMAINHO_VIDEO_WEBHOOK_URL: ${{ secrets.N8N_MAIMAINHO_VIDEO_WEBHOOK_URL }}
+          N8N_MAIMAINHO_VIDEO_WEBHOOK_SECRET: ${{ secrets.N8N_MAIMAINHO_VIDEO_WEBHOOK_SECRET }}
+        run: node scripts/render-blog-job.mjs
