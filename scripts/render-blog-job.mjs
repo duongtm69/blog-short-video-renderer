@@ -176,8 +176,37 @@ function splitSentences(text) {
     .filter((s) => s.length >= 18);
 }
 
-// ─── Step 1: Fetch Real WordPress Post ────────────────────────────────────────
+// ─── Step 1: Fetch Real WordPress Post (or use verified inline payload from n8n) ─
 async function fetchWordPressPost(brandCfg, wpPostId) {
+  const inlineB64 = String(process.env.POST_PAYLOAD_B64 || "").trim();
+  if (inlineB64) {
+    const parsed = JSON.parse(Buffer.from(inlineB64, "base64").toString("utf8"));
+    const title = cleanText(stripHtml(parsed.title || ""), 160);
+    const plainContent = stripHtml(parsed.plainContent || parsed.content || "");
+    const excerpt = cleanText(stripHtml(parsed.excerpt || ""), 280);
+    const headings = Array.isArray(parsed.headings)
+      ? parsed.headings.map((h) => cleanText(stripHtml(h), 90)).filter((h) => h.length >= 6)
+      : [];
+    const imageUrls = (Array.isArray(parsed.imageUrls) ? parsed.imageUrls : [])
+      .filter((u) => typeof u === "string" && /^https?:\/\//i.test(u));
+    const categories = (Array.isArray(parsed.categories) ? parsed.categories : [])
+      .map((c) => cleanText(String(c || ""), 48))
+      .filter(Boolean);
+    if (title && parsed.link) {
+      return {
+        wpPostId: String(parsed.wpPostId || wpPostId),
+        slug: String(parsed.slug || `post-${wpPostId}`),
+        link: String(parsed.link),
+        title,
+        excerpt,
+        plainContent,
+        headings: headings.slice(0, 8),
+        categories: categories.length ? categories : [brandCfg.brandName],
+        imageUrls: imageUrls.slice(0, 6),
+      };
+    }
+  }
+
   const url = `${brandCfg.blogBaseUrl}/wp-json/wp/v2/posts/${encodeURIComponent(wpPostId)}?_embed`;
   const wpHeaders = { "User-Agent": "BlogShortVideoRenderer/1.0", Accept: "application/json" };
   if (process.env.WP_RENDERER_AUTH_KEY) {

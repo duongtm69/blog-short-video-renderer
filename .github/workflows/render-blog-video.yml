@@ -24,6 +24,11 @@ on:
         required: false
         default: "tiktok,youtube_shorts,instagram_reel,instagram_story,facebook_reel,facebook_story"
         type: string
+      post_payload_b64:
+        description: "Optional base64-encoded JSON of published WordPress post (avoids origin bot-checks)"
+        required: false
+        default: ""
+        type: string
 
 concurrency:
   group: render-blog-video-${{ inputs.brand }}-${{ inputs.wp_post_id }}
@@ -60,6 +65,7 @@ jobs:
           WP_POST_ID: ${{ inputs.wp_post_id }}
           JOB_ID: ${{ inputs.job_id || format('{0}-{1}-{2}', inputs.brand, inputs.wp_post_id, github.run_id) }}
           TARGET_CHANNELS: ${{ inputs.target_channels }}
+          POST_PAYLOAD_B64: ${{ inputs.post_payload_b64 }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_CLOUD_TTS_API_KEY: ${{ secrets.GOOGLE_CLOUD_TTS_API_KEY }}
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
