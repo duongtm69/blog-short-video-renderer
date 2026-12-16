@@ -179,9 +179,11 @@ function splitSentences(text) {
 // ─── Step 1: Fetch Real WordPress Post ────────────────────────────────────────
 async function fetchWordPressPost(brandCfg, wpPostId) {
   const url = `${brandCfg.blogBaseUrl}/wp-json/wp/v2/posts/${encodeURIComponent(wpPostId)}?_embed`;
-  const res = await fetch(url, {
-    headers: { "User-Agent": "BlogShortVideoRenderer/1.0", Accept: "application/json" },
-  });
+  const wpHeaders = { "User-Agent": "BlogShortVideoRenderer/1.0", Accept: "application/json" };
+  if (process.env.WP_RENDERER_AUTH_KEY) {
+    wpHeaders["X-Renderer-Auth"] = process.env.WP_RENDERER_AUTH_KEY;
+  }
+  const res = await fetch(url, { headers: wpHeaders });
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`WordPress REST API HTTP ${res.status}: ${body.slice(0, 280)}`);
@@ -611,7 +613,11 @@ async function downloadImages(imageUrls) {
   for (let i = 0; i < imageUrls.length; i++) {
     const url = imageUrls[i];
     try {
-      const res = await fetch(url, { headers: { "User-Agent": "BlogShortVideoRenderer/1.0" } });
+      const imgHeaders = { "User-Agent": "BlogShortVideoRenderer/1.0" };
+      if (process.env.WP_RENDERER_AUTH_KEY) {
+        imgHeaders["X-Renderer-Auth"] = process.env.WP_RENDERER_AUTH_KEY;
+      }
+      const res = await fetch(url, { headers: imgHeaders });
       if (!res.ok) continue;
       const buf = Buffer.from(await res.arrayBuffer());
       if (buf.length < 1024) continue;
