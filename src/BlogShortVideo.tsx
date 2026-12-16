@@ -2,7 +2,6 @@ import React from "react";
 import {
   AbsoluteFill,
   Easing,
-  Img,
   interpolate,
   useCurrentFrame,
   useVideoConfig,
@@ -10,20 +9,14 @@ import {
 import { Audio } from "@remotion/media";
 import { TransitionSeries, linearTiming } from "@remotion/transitions";
 import { fade } from "@remotion/transitions/fade";
-import {
-  ArrowUpRight,
-  BookOpen,
-  CheckCircle2,
-  Feather,
-  Heart,
-  PawPrint,
-  Sparkles,
-} from "lucide-react";
+import { ArrowUpRight, BookOpen, CheckCircle2, Heart, Sparkles } from "lucide-react";
 import { BRAND_THEMES, type BrandTheme } from "./tokens";
 import {
-  KenBurnsPhoto,
+  AmbientBlurredBackdrop,
+  BrandLogoLockup,
   SubtitleCard,
   TopMasthead,
+  UncroppedPhotoFrame,
   resolveMediaSrc,
 } from "./components";
 import {
@@ -39,107 +32,117 @@ const SceneAudioTrack: React.FC<{ audioSrc: string | null | undefined }> = ({ au
   return <Audio src={resolved} volume={1} />;
 };
 
+/**
+ * Scene 1 (Hook):
+ * Clean editorial hook headline ABOVE a 100% uncropped showcase photo — nothing overlaps faces or heads.
+ */
 const HookSceneView: React.FC<{ scene: SceneRenderProps; theme: BrandTheme }> = ({ scene, theme }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const opacity = interpolate(frame, [0, Math.round(0.42 * fps)], [0, 1], {
+  const opacity = interpolate(frame, [0, Math.round(0.4 * fps)], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.bezier(0.16, 1, 0.3, 1),
   });
-  const ty = interpolate(frame, [0, Math.round(0.48 * fps)], [34, 0], {
+  const ty = interpolate(frame, [0, Math.round(0.45 * fps)], [28, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.bezier(0.16, 1, 0.3, 1),
   });
-  const barWidth = interpolate(frame, [5, Math.round(0.65 * fps)], [0, 152], {
+  const photoOpacity = interpolate(frame, [4, Math.round(0.5 * fps)], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
-    easing: Easing.bezier(0.16, 1, 0.3, 1),
   });
 
-  const headlineSize = scene.headline.length > 52 ? 58 : scene.headline.length > 34 ? 68 : 78;
+  const headlineSize = scene.headline.length > 52 ? 50 : scene.headline.length > 34 ? 56 : 64;
 
   return (
     <AbsoluteFill>
       <SceneAudioTrack audioSrc={scene.audioSrc} />
-      <KenBurnsPhoto theme={theme} src={scene.imageSrc} direction={scene.motion} overlayOpacity={0.52} />
+      <AmbientBlurredBackdrop theme={theme} src={scene.imageSrc} />
 
       <div
         style={{
           position: "absolute",
-          left: 68,
-          right: 88,
-          top: 470,
-          opacity,
-          translate: `0px ${ty}px`,
+          top: 218,
+          left: 64,
+          right: 64,
+          bottom: 420,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "center",
+          gap: 44,
         }}
       >
-        <div
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 10,
-            backgroundColor: theme.colors.accent,
-            borderRadius: theme.radius.badge,
-            padding: "10px 20px",
-            fontFamily: theme.fonts.mono,
-            fontWeight: 700,
-            fontSize: 21,
-            letterSpacing: "0.08em",
-            color: theme.colors.primaryDeep,
-            textTransform: "uppercase",
-            marginBottom: 24,
-          }}
-        >
-          {theme.id === "petcare84" ? (
-            <Sparkles size={20} strokeWidth={2.3} color={theme.colors.primaryDeep} />
-          ) : (
-            <Heart size={20} strokeWidth={2.2} color={theme.colors.primaryDeep} />
-          )}
-          <span>{scene.tag}</span>
-        </div>
-
-        <h1
-          style={{
-            margin: 0,
-            fontFamily: theme.fonts.display,
-            fontWeight: 800,
-            fontSize: headlineSize,
-            lineHeight: 1.12,
-            letterSpacing: "-0.02em",
-            color: theme.colors.surface,
-            textShadow: `0 6px 32px rgba(${theme.colors.overlayRgb}, 0.65)`,
-          }}
-        >
-          {scene.headline}
-        </h1>
-
-        <div
-          style={{
-            width: barWidth,
-            height: 6,
-            borderRadius: theme.radius.badge,
-            backgroundColor: theme.colors.accent,
-            marginTop: 28,
-            marginBottom: 20,
-          }}
-        />
-
-        {scene.subheadline && (
+        {/* Top Hook Copy Block — strictly above the photo */}
+        <div style={{ opacity, translate: `0px ${ty}px` }}>
           <div
             style={{
-              fontFamily: theme.fonts.body,
-              fontWeight: 600,
-              fontSize: 30,
-              lineHeight: 1.36,
-              color: theme.colors.accentSoft,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 10,
+              backgroundColor: theme.colors.accent,
+              borderRadius: theme.radius.badge,
+              padding: "9px 18px",
+              fontFamily: theme.fonts.mono,
+              fontWeight: 700,
+              fontSize: 20,
+              letterSpacing: "0.08em",
+              color: theme.colors.primaryDeep,
+              textTransform: "uppercase",
+              marginBottom: 18,
             }}
           >
-            {scene.subheadline}
+            {theme.id === "petcare84" ? (
+              <Sparkles size={19} strokeWidth={2.3} color={theme.colors.primaryDeep} />
+            ) : (
+              <Heart size={19} strokeWidth={2.2} color={theme.colors.primaryDeep} />
+            )}
+            <span>{scene.tag}</span>
           </div>
-        )}
+
+          <h1
+            style={{
+              margin: 0,
+              fontFamily: theme.fonts.display,
+              fontWeight: 800,
+              fontSize: headlineSize,
+              lineHeight: 1.14,
+              letterSpacing: "-0.02em",
+              color: theme.colors.surface,
+              textShadow: `0 6px 28px rgba(${theme.colors.overlayRgb}, 0.6)`,
+            }}
+          >
+            {scene.headline}
+          </h1>
+
+          {scene.subheadline && (
+            <div
+              style={{
+                marginTop: 14,
+                fontFamily: theme.fonts.body,
+                fontWeight: 500,
+                fontSize: 27,
+                lineHeight: 1.35,
+                color: theme.colors.accentSoft,
+              }}
+            >
+              {scene.subheadline}
+            </div>
+          )}
+        </div>
+
+        {/* Full Uncropped Photo Frame — 100% of subject visible */}
+        <div style={{ opacity: photoOpacity, display: "flex", justifyContent: "center" }}>
+          <UncroppedPhotoFrame
+            theme={theme}
+            src={scene.imageSrc}
+            width={920}
+            height={820}
+            direction={scene.motion}
+          />
+        </div>
       </div>
 
       <SubtitleCard theme={theme} text={scene.narrationVi} />
@@ -147,16 +150,20 @@ const HookSceneView: React.FC<{ scene: SceneRenderProps; theme: BrandTheme }> = 
   );
 };
 
+/**
+ * Scene 2 (Insight):
+ * Full uncropped photo in the upper half + clean Insight Card directly below (zero overlap!).
+ */
 const InsightSceneView: React.FC<{ scene: SceneRenderProps; theme: BrandTheme }> = ({ scene, theme }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const opacity = interpolate(frame, [4, Math.round(0.45 * fps)], [0, 1], {
+  const cardOpacity = interpolate(frame, [4, Math.round(0.45 * fps)], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.bezier(0.16, 1, 0.3, 1),
   });
-  const ty = interpolate(frame, [4, Math.round(0.5 * fps)], [38, 0], {
+  const cardY = interpolate(frame, [4, Math.round(0.5 * fps)], [30, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.bezier(0.16, 1, 0.3, 1),
@@ -165,74 +172,97 @@ const InsightSceneView: React.FC<{ scene: SceneRenderProps; theme: BrandTheme }>
   return (
     <AbsoluteFill>
       <SceneAudioTrack audioSrc={scene.audioSrc} />
-      <KenBurnsPhoto
-        theme={theme}
-        src={scene.imageSrc}
-        direction={scene.motion}
-        overlayOpacity={0.56}
-        focalPosition="35% 45%"
-      />
+      <AmbientBlurredBackdrop theme={theme} src={scene.imageSrc} />
 
       <div
         style={{
           position: "absolute",
-          left: 68,
-          right: 88,
-          top: 410,
-          opacity,
-          translate: `0px ${ty}px`,
-          backgroundColor: theme.colors.cardBg,
-          borderTop: `8px solid ${theme.colors.primary}`,
-          borderRadius: theme.radius.card,
-          padding: "38px 42px",
-          boxShadow: "0 20px 60px rgba(0, 0, 0, 0.32)",
+          top: 220,
+          left: 64,
+          right: 64,
+          bottom: 430,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "center",
+          gap: 28,
         }}
       >
+        <UncroppedPhotoFrame
+          theme={theme}
+          src={scene.imageSrc}
+          width={920}
+          height={640}
+          direction={scene.motion}
+        />
+
         <div
           style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            paddingBottom: 16,
-            borderBottom: `1px solid ${theme.colors.dividerDark}`,
-            fontFamily: theme.fonts.mono,
-            fontWeight: 700,
-            fontSize: 21,
-            color: theme.colors.primary,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
+            opacity: cardOpacity,
+            translate: `0px ${cardY}px`,
+            backgroundColor: theme.colors.cardBg,
+            borderTop: `8px solid ${theme.colors.primary}`,
+            borderRadius: theme.radius.card,
+            padding: "32px 38px",
+            boxShadow: "0 20px 56px rgba(0, 0, 0, 0.34)",
           }}
         >
-          {theme.id === "petcare84" ? (
-            <CheckCircle2 size={22} strokeWidth={2.3} color={theme.colors.primary} />
-          ) : (
-            <BookOpen size={22} strokeWidth={2.1} color={theme.colors.primary} />
-          )}
-          <span>{scene.tag}</span>
-        </div>
-
-        <div style={{ marginTop: 22, display: "grid", gap: 16 }}>
-          {scene.factHighlight && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              paddingBottom: 14,
+              borderBottom: `1px solid ${theme.colors.dividerDark}`,
+            }}
+          >
             <div
               style={{
-                fontFamily: theme.fonts.display,
-                fontWeight: 800,
-                fontSize: scene.factHighlight.length <= 10 ? 78 : 48,
-                lineHeight: 1.08,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 10,
+                fontFamily: theme.fonts.mono,
+                fontWeight: 700,
+                fontSize: 20,
                 color: theme.colors.primary,
-                letterSpacing: "-0.02em",
+                letterSpacing: "0.08em",
+                textTransform: "uppercase",
               }}
             >
-              {scene.factHighlight}
+              {theme.id === "petcare84" ? (
+                <CheckCircle2 size={21} strokeWidth={2.3} color={theme.colors.primary} />
+              ) : (
+                <BookOpen size={21} strokeWidth={2.1} color={theme.colors.primary} />
+              )}
+              <span>{scene.tag}</span>
             </div>
-          )}
+
+            {scene.factHighlight && (
+              <div
+                style={{
+                  backgroundColor: theme.colors.primary,
+                  color: theme.colors.surface,
+                  borderRadius: theme.radius.badge,
+                  padding: "6px 14px",
+                  fontFamily: theme.fonts.mono,
+                  fontWeight: 700,
+                  fontSize: 18,
+                  letterSpacing: "0.05em",
+                  textTransform: "uppercase",
+                }}
+              >
+                {scene.factHighlight}
+              </div>
+            )}
+          </div>
 
           <div
             style={{
+              marginTop: 18,
               fontFamily: theme.fonts.display,
               fontWeight: 800,
-              fontSize: 40,
-              lineHeight: 1.2,
+              fontSize: 38,
+              lineHeight: 1.22,
               color: theme.colors.cardText,
             }}
           >
@@ -242,13 +272,12 @@ const InsightSceneView: React.FC<{ scene: SceneRenderProps; theme: BrandTheme }>
           {scene.subheadline && (
             <div
               style={{
+                marginTop: 14,
                 fontFamily: theme.fonts.body,
                 fontWeight: 500,
-                fontSize: 27,
+                fontSize: 26,
                 lineHeight: 1.4,
                 color: theme.colors.cardMuted,
-                paddingTop: 12,
-                borderTop: `1px solid ${theme.colors.dividerDark}`,
               }}
             >
               {scene.subheadline}
@@ -262,6 +291,10 @@ const InsightSceneView: React.FC<{ scene: SceneRenderProps; theme: BrandTheme }>
   );
 };
 
+/**
+ * Scene 3 (Takeaway):
+ * Full uncropped photo frame + 3-bullet editorial takeaway card right underneath (zero clipping!).
+ */
 const TakeawaySceneView: React.FC<{ scene: SceneRenderProps; theme: BrandTheme }> = ({ scene, theme }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -270,64 +303,49 @@ const TakeawaySceneView: React.FC<{ scene: SceneRenderProps; theme: BrandTheme }
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const tx = interpolate(frame, [3, Math.round(0.48 * fps)], [-26, 0], {
+  const ty = interpolate(frame, [3, Math.round(0.48 * fps)], [26, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
     easing: Easing.bezier(0.16, 1, 0.3, 1),
   });
 
-  const secondaryResolved = resolveMediaSrc(scene.secondaryImageSrc || scene.imageSrc);
   const bullets = (scene.bulletPoints || []).filter(Boolean).slice(0, 3);
 
   return (
-    <AbsoluteFill style={{ backgroundColor: theme.colors.primaryDeep }}>
+    <AbsoluteFill>
       <SceneAudioTrack audioSrc={scene.audioSrc} />
-      <KenBurnsPhoto
-        theme={theme}
-        src={scene.imageSrc}
-        direction={scene.motion}
-        overlayOpacity={0.62}
-        focalPosition="65% 40%"
-      />
+      <AmbientBlurredBackdrop theme={theme} src={scene.secondaryImageSrc || scene.imageSrc} />
 
       <div
         style={{
           position: "absolute",
-          left: 68,
-          right: 88,
-          top: 300,
-          opacity,
-          translate: `${tx}px 0px`,
+          top: 220,
+          left: 64,
+          right: 64,
+          bottom: 430,
           display: "flex",
           flexDirection: "column",
-          gap: 24,
+          justifyContent: "center",
+          gap: 28,
         }}
       >
-        {secondaryResolved && (
-          <div
-            style={{
-              width: "100%",
-              height: 410,
-              overflow: "hidden",
-              borderRadius: theme.radius.frame,
-              border: `2px solid ${theme.colors.accentSoft}`,
-              boxShadow: "0 18px 48px rgba(0, 0, 0, 0.38)",
-            }}
-          >
-            <Img
-              src={secondaryResolved}
-              style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 22%" }}
-            />
-          </div>
-        )}
+        <UncroppedPhotoFrame
+          theme={theme}
+          src={scene.secondaryImageSrc || scene.imageSrc}
+          width={920}
+          height={600}
+          direction={scene.motion}
+        />
 
         <div
           style={{
+            opacity,
+            translate: `0px ${ty}px`,
             backgroundColor: theme.colors.cardBg,
             borderLeft: `8px solid ${theme.colors.accent}`,
             borderRadius: theme.radius.card,
             padding: "30px 36px",
-            boxShadow: "0 16px 46px rgba(0, 0, 0, 0.32)",
+            boxShadow: "0 18px 50px rgba(0, 0, 0, 0.34)",
           }}
         >
           <div
@@ -338,7 +356,7 @@ const TakeawaySceneView: React.FC<{ scene: SceneRenderProps; theme: BrandTheme }
               letterSpacing: "0.08em",
               color: theme.colors.primary,
               textTransform: "uppercase",
-              marginBottom: 12,
+              marginBottom: 10,
             }}
           >
             {scene.tag}
@@ -348,7 +366,7 @@ const TakeawaySceneView: React.FC<{ scene: SceneRenderProps; theme: BrandTheme }
             style={{
               fontFamily: theme.fonts.display,
               fontWeight: 800,
-              fontSize: 38,
+              fontSize: 36,
               lineHeight: 1.22,
               color: theme.colors.cardText,
               marginBottom: bullets.length > 0 ? 18 : 0,
@@ -387,6 +405,10 @@ const TakeawaySceneView: React.FC<{ scene: SceneRenderProps; theme: BrandTheme }
   );
 };
 
+/**
+ * Scene 4 (Outro):
+ * Official Brand Logo front-and-center + Headline + Blog CTA on blurred ambient background.
+ */
 const OutroSceneView: React.FC<{
   scene: SceneRenderProps;
   theme: BrandTheme;
@@ -410,56 +432,53 @@ const OutroSceneView: React.FC<{
   return (
     <AbsoluteFill>
       <SceneAudioTrack audioSrc={scene.audioSrc} />
-      <KenBurnsPhoto theme={theme} src={scene.imageSrc} direction="zoom-out" overlayOpacity={0.76} />
+      <AmbientBlurredBackdrop theme={theme} src={scene.imageSrc} />
 
       <div
         style={{
           position: "absolute",
-          left: 68,
-          right: 68,
-          top: 520,
+          left: 64,
+          right: 64,
+          top: 430,
           opacity,
           scale: `${scale}`,
           backgroundColor: theme.colors.cardBg,
           borderTop: `10px solid ${theme.colors.accent}`,
           borderRadius: theme.radius.card,
-          padding: "52px 48px",
+          padding: "54px 48px",
           textAlign: "center",
-          boxShadow: "0 24px 70px rgba(0, 0, 0, 0.42)",
+          boxShadow: "0 26px 72px rgba(0, 0, 0, 0.44)",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
         }}
       >
+        <BrandLogoLockup theme={theme} size="outro" />
+
         <div
           style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 12,
+            marginTop: 32,
             backgroundColor: theme.colors.primary,
             borderRadius: theme.radius.badge,
-            padding: "10px 22px",
+            padding: "9px 22px",
             fontFamily: theme.fonts.mono,
             fontWeight: 700,
-            fontSize: 21,
+            fontSize: 19,
             letterSpacing: "0.08em",
             color: theme.colors.surface,
             textTransform: "uppercase",
-            marginBottom: 28,
           }}
         >
-          {theme.id === "petcare84" ? (
-            <PawPrint size={20} strokeWidth={2.2} color={theme.colors.accentSoft} />
-          ) : (
-            <Feather size={20} strokeWidth={2.1} color={theme.colors.accentSoft} />
-          )}
-          <span>{ctaBadge}</span>
+          {ctaBadge}
         </div>
 
         <h2
           style={{
-            margin: 0,
+            margin: "24px 0 0 0",
             fontFamily: theme.fonts.display,
             fontWeight: 800,
-            fontSize: 48,
-            lineHeight: 1.18,
+            fontSize: 44,
+            lineHeight: 1.2,
             color: theme.colors.cardText,
           }}
         >
@@ -468,10 +487,10 @@ const OutroSceneView: React.FC<{
 
         <div
           style={{
-            marginTop: 20,
+            marginTop: 18,
             fontFamily: theme.fonts.body,
             fontWeight: 500,
-            fontSize: 27,
+            fontSize: 26,
             lineHeight: 1.4,
             color: theme.colors.cardMuted,
           }}
@@ -511,7 +530,6 @@ export const BlogShortVideo: React.FC<BlogShortVideoProps> = (props) => {
   const totalFrames = calculateTotalFrames(props.scenes);
   const ambientSrc = resolveMediaSrc(props.ambientAudioSrc);
 
-  // Compute active scene index for top masthead counter
   let activeSceneIdx = 1;
   let cursor = 0;
   for (let i = 0; i < props.scenes.length; i++) {
