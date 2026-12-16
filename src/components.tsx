@@ -21,62 +21,44 @@ export function resolveMediaSrc(src: string | null | undefined): string | null {
 export const BrandLogoLockup: React.FC<{
   theme: BrandTheme;
   size?: "header" | "outro";
-}> = ({ theme, size = "header" }) => {
+  surface?: "dark" | "light";
+}> = ({ theme, size = "header", surface }) => {
   const isHeader = size === "header";
+  const resolvedSurface = surface ?? (isHeader ? "dark" : "light");
+  const isDarkSurface = resolvedSurface === "dark";
 
-  if (theme.id === "petcare84") {
-    return (
-      <div
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: isHeader ? 14 : 20,
-          backgroundColor: "#FFFFFF",
-          border: `2px solid ${theme.colors.primary}`,
-          borderRadius: isHeader ? 14 : 20,
-          padding: isHeader ? "10px 20px 10px 12px" : "18px 34px 18px 22px",
-          boxShadow: "0 8px 24px rgba(0, 0, 0, 0.22)",
-        }}
-      >
-        <Img
-          src={staticFile("branding/petcare84/logo-paw.png")}
-          style={{
-            width: isHeader ? 46 : 72,
-            height: isHeader ? 46 : 72,
-            borderRadius: isHeader ? 10 : 14,
-            objectFit: "contain",
-          }}
-        />
-        <Img
-          src={staticFile("branding/petcare84/logo-text.png")}
-          style={{
-            height: isHeader ? 30 : 48,
-            width: "auto",
-            objectFit: "contain",
-          }}
-        />
-      </div>
-    );
-  }
+  const logoSrc =
+    theme.id === "petcare84"
+      ? staticFile("branding/petcare84/logo-text.png")
+      : staticFile("branding/maimainho/logo.png");
+
+  const logoHeight =
+    theme.id === "petcare84"
+      ? isHeader
+        ? 44
+        : 64
+      : isHeader
+        ? 68
+        : 108;
 
   return (
     <div
       style={{
         display: "inline-flex",
         alignItems: "center",
-        backgroundColor: "#FDFCFA",
-        border: `2px solid ${theme.colors.accent}`,
-        borderRadius: 0,
-        padding: isHeader ? "4px 12px" : "12px 26px",
-        boxShadow: "0 8px 24px rgba(0, 0, 0, 0.26)",
+        backgroundColor: "transparent",
       }}
     >
       <Img
-        src={staticFile("branding/maimainho/logo.png")}
+        src={logoSrc}
         style={{
-          height: isHeader ? 68 : 118,
+          display: "block",
+          height: logoHeight,
           width: "auto",
           objectFit: "contain",
+          filter: isDarkSurface
+            ? "brightness(0) invert(1) drop-shadow(0 2px 10px rgba(0, 0, 0, 0.35))"
+            : "none",
         }}
       />
     </div>

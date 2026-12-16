@@ -498,32 +498,45 @@ async function synthesizeWithGeminiTts(text, brandCfg, outBasePath) {
   if (!GEMINI_API_KEY) return null;
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
   const instruction = `${brandCfg.ttsStyleInstruction}: ${text}`;
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: instruction }] }],
-      generationConfig: {
-        responseModalities: ["AUDIO"],
-        speechConfig: {
-          voiceConfig: { prebuiltVoiceConfig: { voiceName: brandCfg.voiceName } },
-        },
-      },
-    }),
-  });
-  if (!res.ok) throw new Error(`Gemini TTS HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
-  const json = await res.json();
-  const inline = json?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-  if (!inline?.data) throw new Error("Gemini TTS returned empty audio");
-  const raw = Buffer.from(inline.data, "base64");
-  const mime = String(inline.mimeType || "audio/L16;rate=24000");
-  const rateMatch = mime.match(/rate=(\d+)/i);
-  const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
-  const pcm = mime.includes("wav") && raw.length > 44 ? raw.subarray(44) : raw;
-  const wav = wrapPcmAsWav(trimPcmSilence(pcm, sampleRate), sampleRate, 1, 16);
-  const filePath = `${outBasePath}.wav`;
-  fs.writeFileSync(filePath, wav);
-  return { filePath, durationSec: parseWavDurationSec(wav), provider: "gemini-2.5-flash-tts" };
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(75_000),
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: instruction }] }],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: { prebuiltVoiceConfig: { voiceName: brandCfg.voiceName } },
+            },
+          },
+        }),
+      });
+      if (!res.ok) throw new Error(`Gemini TTS HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
+      const json = await res.json();
+      const inline = json?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+      if (!inline?.data) throw new Error("Gemini TTS returned empty audio");
+      const raw = Buffer.from(inline.data, "base64");
+      const mime = String(inline.mimeType || "audio/L16;rate=24000");
+      const rateMatch = mime.match(/rate=(\d+)/i);
+      const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+      const pcm = mime.includes("wav") && raw.length > 44 ? raw.subarray(44) : raw;
+      const wav = wrapPcmAsWav(trimPcmSilence(pcm, sampleRate), sampleRate, 1, 16);
+      const filePath = `${outBasePath}.wav`;
+      fs.writeFileSync(filePath, wav);
+      return { filePath, durationSec: parseWavDurationSec(wav), provider: "gemini-2.5-flash-tts" };
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 2) {
+        console.warn(`[TTS] Gemini TTS attempt ${attempt} failed, retrying...`);
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+  }
+  throw lastErr;
 }
 
 async function synthesizeWithGoogleCloudTts(text, brandCfg, outBasePath) {
@@ -532,6 +545,7 @@ async function synthesizeWithGoogleCloudTts(text, brandCfg, outBasePath) {
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(75_000),
     body: JSON.stringify({
       input: { text },
       voice: {
