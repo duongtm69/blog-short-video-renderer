@@ -121,6 +121,120 @@ const StoryboardSchema = z.object({
 });
 
 const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu;
+const VI_DIACRITIC_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
+// Unmistakable unaccented Vietnamese words/phrases that never appear in proper accented Vietnamese prose or English.
+const UNACCENTED_VI_PHRASES_RE =
+  /(?<![\p{L}])(?:bi quyet|cam nang|huong dan|toan dien|thu cung|cho meo|cham soc|tim nha|ha noi|bai viet|chi tiet|day du|doc ngay|doc bai|xem chi|giup ban|cua ban|cho nguoi|nguoi nuoi|chu nuoi|dia diem|dia chi|kham pha|hanh trinh|tuong nho|chua lanh|mat mat|tinh yeu|khong con|khong the|khong nen|can biet|nhung dieu|nhung loi|tai ha|ve nha|meo nay|cac meo|danh cho|duoc to|ung y|luu giu|ky uc|noi dau|gia dinh|suc khoe|benh da|ve ran|nguoi ban|bon chan|cach chon|tieu chi)(?![\p{L}])/iu;
+
+const UNACCENTED_VI_WORDS_RE =
+  /(?<![\p{L}])(?:khong|nguoi|duoc|huong|toan|dien|quyet|tiet|viet|nuoi|nhat|nhieu|thuong|khac|dieu|viec|chuyen|kham|tuong|biet|thieu|hieu|chon|cach|diem|luu|giu|tron|kien|thuc|khuyen|truoc|duong|phuong|chuong|truong|guong|luong|suong|buoc|nuoc|cuoc|thoi|gioi|tieng|camm)(?![\p{L}])/giu;
+
+const ALLOWED_ASCII_TERMS = new Set([
+  "pet", "friendly", "housing", "hanoi", "vietnam", "sitter", "sitters", "expat", "expats",
+  "spa", "shorts", "blog", "link", "bio", "petcare84", "maimainho", "qr", "code", "online",
+  "service", "services", "guide", "tips", "top", "review", "hotline", "website", "app",
+  "facebook", "instagram", "tiktok", "youtube", "threads", "linkedin", "pinterest", "boss",
+  "sen", "dog", "cat", "hotel", "cafe", "park", "clinic", "vet", "grooming", "boarding",
+  "check", "in", "list", "checklist", "full", "free", "vip", "pro", "com", "vn", "vs",
+  "hcm", "tphcm", "tp", "ai", "seo", "love", "that", "lasts", "forever",
+]);
+
+function checkVietnameseDiacritics(text, { minWords = 5 } = {}) {
+  if (!text || !String(text).trim()) return { ok: true, reason: null };
+  // Strip URLs, hashtags, and brand domains before evaluating Vietnamese prose
+  const stripped = String(text)
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/\bblog\.(?:petcare84|maimainho)\.com\b/gi, " ")
+    .replace(/#[\p{L}\p{N}_-]+/gu, " ")
+    .replace(/[0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!stripped) return { ok: true, reason: null };
+
+  const phraseMatch = stripped.match(UNACCENTED_VI_PHRASES_RE);
+  if (phraseMatch) {
+    return { ok: false, reason: `unaccented phrase "${phraseMatch[0]}"` };
+  }
+
+  const badWords = stripped.match(UNACCENTED_VI_WORDS_RE) || [];
+  if (badWords.length >= 2) {
+    return { ok: false, reason: `unaccented words (${badWords.slice(0, 4).join(", ")})` };
+  }
+
+  const tokens = (stripped.match(/[\p{L}]+/gu) || []).filter(
+    (w) => w.length >= 2 && !ALLOWED_ASCII_TERMS.has(w.toLowerCase())
+  );
+  if (tokens.length >= minWords) {
+    const accentedCount = tokens.filter((w) => VI_DIACRITIC_RE.test(w)).length;
+    const ratio = accentedCount / tokens.length;
+    if (ratio < 0.2) {
+      return {
+        ok: false,
+        reason: `low Vietnamese diacritic ratio (${accentedCount}/${tokens.length} = ${Math.round(ratio * 100)}%)`,
+      };
+    }
+  }
+
+  return { ok: true, reason: null };
+}
+
+function auditStoryboardDiacritics(sb) {
+  const issues = [];
+  const check = (field, val, opts) => {
+    const r = checkVietnameseDiacritics(val, opts);
+    if (!r.ok) issues.push({ field, reason: r.reason, sample: String(val || "").slice(0, 90) });
+  };
+
+  check("hookTitle", sb.hookTitle, { minWords: 4 });
+  check("categoryLabel", sb.categoryLabel, { minWords: 4 });
+  for (let i = 0; i < (sb.scenes || []).length; i++) {
+    const s = sb.scenes[i];
+    const p = `scenes[${i}]`;
+    check(`${p}.tag`, s.tag, { minWords: 4 });
+    check(`${p}.headline`, s.headline, { minWords: 4 });
+    check(`${p}.subheadline`, s.subheadline, { minWords: 4 });
+    check(`${p}.narrationVi`, s.narrationVi, { minWords: 4 });
+    if (s.factHighlight) check(`${p}.factHighlight`, s.factHighlight, { minWords: 4 });
+    for (let j = 0; j < (s.bulletPoints || []).length; j++) {
+      check(`${p}.bulletPoints[${j}]`, s.bulletPoints[j], { minWords: 4 });
+    }
+  }
+  if (sb.captions) {
+    check("captions.tiktok", sb.captions.tiktok, { minWords: 5 });
+    check("captions.youtubeTitle", sb.captions.youtubeTitle, { minWords: 4 });
+    check("captions.youtubeDescription", sb.captions.youtubeDescription, { minWords: 5 });
+    check("captions.instagramReel", sb.captions.instagramReel, { minWords: 5 });
+    check("captions.facebookReel", sb.captions.facebookReel, { minWords: 5 });
+  }
+  return issues;
+}
+
+function patchFailedFieldsWithFallback(sb, fallback, issues) {
+  const failed = new Set(issues.map((x) => x.field));
+  if (failed.has("hookTitle")) sb.hookTitle = fallback.hookTitle;
+  if (failed.has("categoryLabel")) sb.categoryLabel = fallback.categoryLabel;
+  for (let i = 0; i < sb.scenes.length; i++) {
+    const fb = fallback.scenes[i] || fallback.scenes[0];
+    const s = sb.scenes[i];
+    const p = `scenes[${i}]`;
+    if (failed.has(`${p}.tag`)) s.tag = fb.tag;
+    if (failed.has(`${p}.headline`)) s.headline = fb.headline;
+    if (failed.has(`${p}.subheadline`)) s.subheadline = fb.subheadline;
+    if (failed.has(`${p}.narrationVi`)) s.narrationVi = fb.narrationVi;
+    if (failed.has(`${p}.factHighlight`)) s.factHighlight = fb.factHighlight ?? null;
+    if ((s.bulletPoints || []).some((_, j) => failed.has(`${p}.bulletPoints[${j}]`))) {
+      s.bulletPoints = fb.bulletPoints || [];
+    }
+  }
+  for (const key of ["tiktok", "youtubeTitle", "youtubeDescription", "instagramReel", "facebookReel"]) {
+    if (failed.has(`captions.${key}`)) {
+      sb.captions[key] = fallback.captions[key];
+    }
+  }
+  return sb;
+}
 
 function decodeHtmlEntities(str) {
   if (!str) return "";
@@ -347,31 +461,39 @@ function buildDeterministicStoryboard(brandCfg, post) {
 }
 
 async function generateGroundedStoryboard(brandCfg, post) {
+  const deterministicFallback = buildDeterministicStoryboard(brandCfg, post);
   if (!GEMINI_API_KEY) {
     console.log("[Director] GEMINI_API_KEY not set — using deterministic grounded storyboard.");
-    return buildDeterministicStoryboard(brandCfg, post);
+    return deterministicFallback;
   }
 
-  const prompt = `${brandCfg.directorRole}
+  const systemInstruction =
+    "Bạn là biên tập viên tiếng Việt chuyên nghiệp. QUY TẮC BẮT BUỘC SỐ 1: MỌI nội dung tiếng Việt trong JSON (hookTitle, categoryLabel, tag, headline, subheadline, narrationVi, factHighlight, bulletPoints và toàn bộ lời dẫn trong captions) PHẢI viết 100% tiếng Việt CÓ DẤU ĐẦY ĐỦ, chuẩn chính tả Unicode UTF-8. TUYỆT ĐỐI KHÔNG BAO GIỜ viết tiếng Việt không dấu (ví dụ SAI: 'Bi quyet tim nha cho thu cung tai Ha Noi', ĐÚNG: 'Bí quyết tìm nhà cho thú cưng tại Hà Nội'). Chỉ duy nhất phần #Hashtag và các từ tiếng Anh gốc (như Pet Friendly, Pet Sitter, Expat) mới không dấu.";
+
+  const basePrompt = `${brandCfg.directorRole}
 
 Hãy tạo kịch bản video dọc 9:16 gồm ĐÚNG 4 CẢNH (tổng thời lượng 25–34 giây, chặt chẽ, cuốn hút) ở định dạng STRICT JSON dựa 100% vào bài blog WordPress thật dưới đây.
 
 QUY TẮC BẮT BUỘC:
-1. STRICT GROUNDING: Tuyệt đối KHÔNG bịa số liệu, giá tiền, địa chỉ hay sự kiện không có trong nội dung bài blog nguồn.
-2. KHÔNG EMOJI: Tuyệt đối không dùng bất kỳ emoji nào trong headline, tag, narrationVi hay captions.
-3. LỜI THOẠI NGẮN GỌN, CHẮC NHỊP (ĐỂ VIDEO DƯỚI 35 GIÂY):
+1. TIẾNG VIỆT CÓ DẤU ĐẦY ĐỦ 100% (QUAN TRỌNG NHẤT):
+   - Toàn bộ hookTitle, categoryLabel, tag, headline, subheadline, narrationVi, factHighlight, bulletPoints và phần văn bản mô tả trong tất cả captions (tiktok, youtubeTitle, youtubeDescription, instagramReel, facebookReel) PHẢI viết bằng tiếng Việt CÓ DẤU ĐẦY ĐỦ, đúng chính tả, không sai ký tự (tuyệt đối không viết 'Bi quyet', 'Huong dan', 'Cam nang', 'Thu cung', 'Ha Noi', 'Doc ngay'... không dấu).
+   - Kể cả khi tiêu đề bài gốc có từ tiếng Anh (như "Pet Friendly Hanoi"), phần tiếng Việt đi kèm vẫn PHẢI có dấu đầy đủ 100%.
+   - Chỉ các #Hashtag (ví dụ ${brandCfg.defaultHashtags.join(", ")}) mới viết liền không dấu, đúng chính tả.
+2. STRICT GROUNDING: Tuyệt đối KHÔNG bịa số liệu, giá tiền, địa chỉ hay sự kiện không có trong nội dung bài blog nguồn.
+3. KHÔNG EMOJI: Tuyệt đối không dùng bất kỳ emoji nào trong headline, tag, narrationVi hay captions.
+4. LỜI THOẠI NGẮN GỌN, CHẮC NHỊP (ĐỂ VIDEO DƯỚI 35 GIÂY):
    - Đúng 4 cảnh:
-     - Cảnh 1 (layout="hook"): Hook mở đầu gây chú ý ngay trong 2 giây đầu. narrationVi 14–22 từ tiếng Việt (1 câu rõ ràng, tối đa 130 ký tự).
-     - Cảnh 2 (layout="insight"): Ý đắt giá/thông tin quan trọng nhất từ bài viết, kèm factHighlight ngắn gọn (2–5 chữ) nếu có. narrationVi 14–22 từ tiếng Việt (tối đa 130 ký tự).
-     - Cảnh 3 (layout="takeaway"): 3 gạch đầu dòng ngắn gọn (bulletPoints, mỗi dòng <= 52 ký tự) tóm tắt lời khuyên/giá trị cốt lõi từ bài viết. narrationVi 14–22 từ tiếng Việt (tối đa 130 ký tự).
+     - Cảnh 1 (layout="hook"): Hook mở đầu gây chú ý ngay trong 2 giây đầu. narrationVi 14–22 từ tiếng Việt có dấu đầy đủ (1 câu rõ ràng, tối đa 130 ký tự).
+     - Cảnh 2 (layout="insight"): Ý đắt giá/thông tin quan trọng nhất từ bài viết, kèm factHighlight ngắn gọn (2–5 chữ tiếng Việt có dấu) nếu có. narrationVi 14–22 từ tiếng Việt có dấu đầy đủ (tối đa 130 ký tự).
+     - Cảnh 3 (layout="takeaway"): 3 gạch đầu dòng ngắn gọn (bulletPoints, mỗi dòng <= 52 ký tự, tiếng Việt có dấu đầy đủ) tóm tắt lời khuyên/giá trị cốt lõi từ bài viết. narrationVi 14–22 từ tiếng Việt có dấu đầy đủ (tối đa 130 ký tự).
      - Cảnh 4 (layout="outro"): Lời kết ngắn gọn mời đọc bài đầy đủ. narrationVi phải là: "${brandCfg.outroSubtitle}"
-4. CHỈ SỐ ẢNH: imageIndex và secondaryImageIndex nằm trong khoảng 0 đến ${Math.max(0, post.imageUrls.length - 1)}.
-5. CAPTIONS CHUẨN TỪNG KÊNH:
-   - tiktok: Tóm tắt cuốn hút + ${brandCfg.publicUrlDisplay} + 4-5 hashtags (có ${brandCfg.defaultHashtags[0]}).
-   - youtubeTitle: Dưới 94 ký tự, kết thúc bằng #Shorts.
-   - youtubeDescription: Tóm tắt giá trị + link bài viết thật (${post.link}) + #Shorts + hashtags.
-   - instagramReel: Tóm tắt giá trị + lời mời đọc tại link bio (${brandCfg.publicUrlDisplay}, không đặt URL dài) + hashtags.
-   - facebookReel: Tóm tắt giá trị + link bài viết thật (${post.link}) + hashtags.
+5. CHỈ SỐ ẢNH: imageIndex và secondaryImageIndex nằm trong khoảng 0 đến ${Math.max(0, post.imageUrls.length - 1)}.
+6. CAPTIONS CHUẨN TỪNG KÊNH (PHẢI VIẾT TIẾNG VIỆT CÓ DẤU ĐẦY ĐỦ):
+   - tiktok: Tóm tắt cuốn hút bằng tiếng Việt có dấu + ${brandCfg.publicUrlDisplay} + 4-5 hashtags không lỗi chính tả (có ${brandCfg.defaultHashtags[0]}).
+   - youtubeTitle: Dưới 94 ký tự, tiếng Việt có dấu đầy đủ, kết thúc bằng #Shorts.
+   - youtubeDescription: Tóm tắt giá trị bằng tiếng Việt có dấu + link bài viết thật (${post.link}) + #Shorts + hashtags.
+   - instagramReel: Tóm tắt giá trị bằng tiếng Việt có dấu + lời mời đọc tại link bio (${brandCfg.publicUrlDisplay}, không đặt URL dài) + hashtags.
+   - facebookReel: Tóm tắt giá trị bằng tiếng Việt có dấu + link bài viết thật (${post.link}) + hashtags.
 
 DỮ LIỆU BÀI BLOG THẬT:
 ${JSON.stringify(
@@ -391,52 +513,34 @@ ${JSON.stringify(
 
 Chỉ trả về JSON hợp lệ đúng schema:
 {
-  "hookTitle": "string",
-  "categoryLabel": "CHUYÊN MỤC • TÊN THƯƠNG HIỆU",
+  "hookTitle": "Tiêu đề tiếng Việt có dấu đầy đủ",
+  "categoryLabel": "CHUYÊN MỤC CÓ DẤU • TÊN THƯƠNG HIỆU",
   "scenes": [
     {
       "sceneNumber": 1,
       "layout": "hook|insight|takeaway|outro",
-      "tag": "TAG NGẮN IN HOA",
-      "headline": "Tiêu đề ngắn sắc nét (<= 75 ký tự)",
-      "subheadline": "Phụ đề ngắn (<= 95 ký tự)",
-      "narrationVi": "Câu thoại tiếng Việt tự nhiên",
-      "factHighlight": "Điểm nhấn 2-5 chữ hoặc null",
-      "bulletPoints": ["Ý 1", "Ý 2", "Ý 3"],
+      "tag": "TAG NGẮN IN HOA CÓ DẤU",
+      "headline": "Tiêu đề ngắn sắc nét có dấu (<= 75 ký tự)",
+      "subheadline": "Phụ đề ngắn có dấu (<= 95 ký tự)",
+      "narrationVi": "Câu thoại tiếng Việt có dấu đầy đủ tự nhiên",
+      "factHighlight": "Điểm nhấn 2-5 chữ có dấu hoặc null",
+      "bulletPoints": ["Ý 1 có dấu", "Ý 2 có dấu", "Ý 3 có dấu"],
       "imageIndex": 0,
       "secondaryImageIndex": 0,
       "motion": "zoom-in|zoom-out|pan-left|pan-right"
     }
   ],
   "captions": {
-    "tiktok": "...",
-    "youtubeTitle": "... #Shorts",
-    "youtubeDescription": "...",
-    "instagramReel": "...",
-    "facebookReel": "..."
+    "tiktok": "Nội dung tiếng Việt có dấu... ${brandCfg.publicUrlDisplay} ${brandCfg.defaultHashtags.slice(0, 3).join(" ")}",
+    "youtubeTitle": "Tiêu đề tiếng Việt có dấu #Shorts",
+    "youtubeDescription": "Mô tả tiếng Việt có dấu... ${post.link} #Shorts ${brandCfg.defaultHashtags.slice(0, 3).join(" ")}",
+    "instagramReel": "Mô tả tiếng Việt có dấu... ${brandCfg.publicUrlDisplay} ${brandCfg.defaultHashtags.slice(0, 3).join(" ")}",
+    "facebookReel": "Mô tả tiếng Việt có dấu... ${post.link} ${brandCfg.defaultHashtags.slice(0, 3).join(" ")}"
   }
 }`;
 
-  try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.35,
-          responseMimeType: "application/json",
-        },
-      }),
-    });
-    if (!res.ok) {
-      throw new Error(`Gemini 2.5 Flash HTTP ${res.status}: ${(await res.text()).slice(0, 240)}`);
-    }
-    const json = await res.json();
-    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw new Error("Gemini returned empty response");
-    const parsed = StoryboardSchema.parse(JSON.parse(text));
+  const normalizeStoryboard = (rawParsed) => {
+    const parsed = StoryboardSchema.parse(rawParsed);
     parsed.hookTitle = cleanText(parsed.hookTitle, 88);
     parsed.categoryLabel = cleanText(parsed.categoryLabel, 78);
     parsed.scenes = parsed.scenes.slice(0, 4).map((s, idx) => ({
@@ -446,7 +550,7 @@ Chỉ trả về JSON hợp lệ đúng schema:
       tag: cleanText(s.tag, 44),
       headline: cleanText(s.headline, 82),
       subheadline: cleanText(s.subheadline || "", 105),
-      narrationVi: cleanText(s.narrationVi, 168),
+      narrationVi: idx === 3 ? brandCfg.outroSubtitle : cleanText(s.narrationVi, 168),
       factHighlight: s.factHighlight ? cleanText(s.factHighlight, 48) : null,
       bulletPoints: (s.bulletPoints || []).map((b) => cleanText(b, 68)).filter(Boolean).slice(0, 3),
     }));
@@ -462,11 +566,68 @@ Chỉ trả về JSON hợp lệ đúng schema:
       instagramReel: cleanMultilineText(parsed.captions.instagramReel, 2100),
       facebookReel: cleanMultilineText(parsed.captions.facebookReel, 2100),
     };
-    console.log(`[Director] Generated grounded storyboard via Gemini 2.5 Flash (${brandCfg.brandName}).`);
+    return parsed;
+  };
+
+  const callGeminiJson = async (promptText) => {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(45_000),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        contents: [{ parts: [{ text: promptText }] }],
+        generationConfig: {
+          temperature: 0.25,
+          responseMimeType: "application/json",
+        },
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`Gemini 2.5 Flash HTTP ${res.status}: ${(await res.text()).slice(0, 240)}`);
+    }
+    const json = await res.json();
+    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new Error("Gemini returned empty response");
+    return normalizeStoryboard(JSON.parse(text));
+  };
+
+  try {
+    let parsed = await callGeminiJson(basePrompt);
+    let issues = auditStoryboardDiacritics(parsed);
+
+    for (let attempt = 2; attempt <= 3 && issues.length > 0; attempt++) {
+      console.warn(
+        `[Director] Diacritics audit found ${issues.length} unaccented field(s): ${issues.map((i) => `${i.field} (${i.reason})`).join("; ")} — repairing (attempt ${attempt}/3)...`
+      );
+      const repairPrompt = `Bản JSON trước bị LỖI NGHIÊM TRỌNG: viết tiếng Việt KHÔNG DẤU ở các trường sau:
+${issues.map((i) => `- ${i.field}: ${i.reason} ("${i.sample}")`).join("\n")}
+
+Hãy sửa lại TOÀN BỘ JSON dưới đây để 100% nội dung tiếng Việt đều CÓ DẤU ĐẦY ĐỦ chuẩn chính tả Unicode UTF-8 (giữ nguyên cấu trúc JSON, giữ nguyên URL thật và chỉ giữ không dấu ở phần #Hashtag / từ tiếng Anh gốc).
+
+JSON CẦN SỬA:
+${JSON.stringify(parsed, null, 2)}`;
+      parsed = await callGeminiJson(repairPrompt);
+      issues = auditStoryboardDiacritics(parsed);
+    }
+
+    if (issues.length > 0) {
+      console.warn(
+        `[Director] ${issues.length} field(s) still failed diacritics audit after repair — replacing with verified accented WordPress text: ${issues.map((i) => i.field).join(", ")}`
+      );
+      parsed = patchFailedFieldsWithFallback(parsed, deterministicFallback, issues);
+    } else {
+      console.log(`[Director] Diacritics audit PASSED (0 unaccented fields).`);
+    }
+
+    console.log(
+      `[Director] Generated grounded storyboard via Gemini 2.5 Flash (${brandCfg.brandName}) | hook="${parsed.hookTitle}" | ytTitle="${parsed.captions.youtubeTitle}"`
+    );
     return parsed;
   } catch (err) {
     console.warn("[Director] Gemini failed, using deterministic fallback:", err instanceof Error ? err.message : String(err));
-    return buildDeterministicStoryboard(brandCfg, post);
+    return deterministicFallback;
   }
 }
 
