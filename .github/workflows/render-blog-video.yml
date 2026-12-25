@@ -30,6 +30,9 @@ on:
         default: ""
         type: string
 
+permissions:
+  contents: read
+
 concurrency:
   group: render-blog-video-${{ inputs.brand }}-${{ inputs.wp_post_id }}
   cancel-in-progress: false
@@ -54,10 +57,24 @@ jobs:
       - name: Ensure Remotion Headless Chrome
         run: npx remotion browser ensure
 
-      - name: Install Python gTTS fallback & FFmpeg
+      - name: Cache Python pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-gtts-v1
+
+      - name: Ensure FFmpeg & Python gTTS fallback
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-pip
-          pip3 install --quiet --break-system-packages gTTS || pip3 install --quiet gTTS
+          set -euo pipefail
+          MISSING_PKGS=""
+          command -v ffmpeg >/dev/null 2>&1 || MISSING_PKGS="$MISSING_PKGS ffmpeg"
+          command -v pip3 >/dev/null 2>&1 || MISSING_PKGS="$MISSING_PKGS python3-pip"
+          if [ -n "$MISSING_PKGS" ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq $MISSING_PKGS
+          fi
+          python3 -c "import gtts" 2>/dev/null || \
+            pip3 install --quiet --break-system-packages gTTS || \
+            pip3 install --quiet gTTS
 
       - name: Render 9:16 Short Video, Upload R2 & Notify n8n
         env:
